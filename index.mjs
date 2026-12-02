@@ -92,6 +92,12 @@ const HATA_METNI = {
   daily_hive_limit: "Today's market-data allowance for this workspace is used up. It resets at midnight UTC.",
   explorer_required: "This tool is not open on this account. Hive tools run on purchased API credits or Hive Explorer; keyword gap and keyword metrics are Hive Explorer only. See https://storelift.net/hive/api",
   not_measured: "Add that app or term to your workspace and it is measured in this storefront.",
+  keywords_required: "Every country needs at least one keyword. Pass keywords (used in every country) or a list per country in keywordsByCountry; `countries` names the countries left without a list.",
+  country_not_tracked: "That country is not tracked for this app. `tracked` lists the app's countries; add the country in Storelift first.",
+  country_keywords_empty: "This would leave a country with no keywords. A country keeps at least one; to stop tracking a country, remove it in Storelift.",
+  tracked_keyword_limit: "This would go over the workspace's tracked-keyword quota, which counts keyword × country pairs. `used`, `requested` and `limit` give the numbers: add fewer keywords or fewer countries.",
+  keyword_limit: "A country's keyword list would go over the limit per country (`limit`).",
+  keyword_too_long: "A keyword is longer than 60 characters.",
 };
 
 /* TİCARETSİZ İSTEMCİNİN CÜMLESİ (19 Eki 2026, ChatGPT uygulama dizini: "must not display
@@ -544,7 +550,7 @@ const TOOLS = [
     name: "validate_listing",
     scope: "apps:read", credits: 1, title: "Validate listing draft",
     description:
-      "Check a draft App Store listing before it goes to App Store Connect. It reports character limits per field, keyword-field room lost to spaces, repeats, words already in the name or subtitle, the brand and filler words, name/subtitle repeats, Apple product names and price words, whether the text is in the locale's language and script, and which of the app's tracked keywords the draft leaves out. Writes nothing; pass only the fields you want checked.",
+      "Check a draft App Store listing before it goes to App Store Connect. It reports character limits per field, keyword-field room lost to spaces, repeats, words already in the name or subtitle, the brand and filler words, name/subtitle repeats, Apple product names and price words, whether the text is in the locale's language and script, and which of the app's tracked keywords the draft leaves out. It also runs the text rules: a year in the name or subtitle; a description without the Terms of Use when the app sells an auto-renewing subscription (Apple guideline 3.1.2); price or trial words in in-app purchase names (Apple guideline 2.3.2); and a brand that takes much of the name while few people search for it (a data-based suggestion — a brand is never required in the name). Each of these carries `basis` (guideline, data or advice) and, for Apple rules, `guideline`. Writes nothing; pass only the fields you want checked.",
     inputSchema: {
       type: "object",
       properties: {
@@ -556,10 +562,11 @@ const TOOLS = [
         keywords: { type: "string", description: "keyword field, comma-separated, up to 100 characters" },
         promotionalText: { type: "string", description: "promotional text, up to 170 characters" },
         description: { type: "string", description: "description, up to 4000 characters" },
+        inAppPurchases: { type: "string", description: "optional: in-app purchase names as shown on the App Store, one per line" },
       },
       required: ["appId"],
     },
-    run: (a) => api(`/v1/apps/${a.appId}/validate-listing`, { locale: a.locale, country: a.country, name: a.name, subtitle: a.subtitle, keywords: a.keywords, promotionalText: a.promotionalText, description: a.description }),
+    run: (a) => api(`/v1/apps/${a.appId}/validate-listing`, { locale: a.locale, country: a.country, name: a.name, subtitle: a.subtitle, keywords: a.keywords, promotionalText: a.promotionalText, description: a.description, inAppPurchases: a.inAppPurchases }),
   },
   {
     name: "draft_listing",
@@ -912,40 +919,51 @@ const TOOLS = [
   {
     name: "add_app",
     scope: "track:write", credits: 0, write: true, title: "Add app (preview)",
-    description: "PREVIEW ONLY: start tracking an App Store or Google Play app in this workspace. Returns what would change plus a confirmToken; nothing is written until the user approves and you call confirm_action. Never call confirm_action without the user's explicit approval.",
+    description: "PREVIEW ONLY: start tracking an App Store or Google Play app in this workspace. Every country needs at least one keyword: pass keywords (the same list in every country) and/or keywordsByCountry (a separate list per country, e.g. one per App Store locale; a country listed there uses its own list instead of keywords). The tracked-keyword quota counts keyword × country pairs: 5 keywords in 40 countries use 200. The preview shows the app's store name, each country's keyword count and the quota after the change, plus a confirmToken; nothing is written until the user approves and you call confirm_action. Never call confirm_action without the user's explicit approval.",
     inputSchema: {
       type: "object",
       properties: {
         iosId: { type: "string", description: "App Store numeric id, e.g. 6472783051" },
         androidPkg: { type: "string", description: "Google Play package name" },
-        name: { type: "string", description: "display name (optional)" },
-        countries: { type: "array", items: { type: "string" }, description: "two-letter storefronts, defaults to us" },
-        keywords: { type: "array", items: { type: "string" }, description: "keywords to track from day one" },
+        name: { type: "string", description: "display name (optional; defaults to the store name)" },
+        countries: { type: "array", items: { type: "string" }, description: "two-letter storefronts; defaults to the countries of keywordsByCountry, else us" },
+        keywords: { type: "array", items: { type: "string" }, description: "keywords tracked in every country that has no list in keywordsByCountry (up to 50)" },
+        keywordsByCountry: { type: "object", additionalProperties: { type: "array", items: { type: "string" } }, description: "a separate keyword list per country, e.g. {\"us\": [\"habit tracker\"], \"de\": [\"gewohnheiten\"]}; up to 150 per country and 2,500 keyword × country pairs per call" },
       },
     },
-    run: (a) => api("/v1/actions", { action: "add_app", args: { iosId: a.iosId, androidPkg: a.androidPkg, name: a.name, countries: a.countries, keywords: a.keywords } }),
+    run: (a) => api("/v1/actions", { action: "add_app", args: { iosId: a.iosId, androidPkg: a.androidPkg, name: a.name, countries: a.countries, keywords: a.keywords, keywordsByCountry: a.keywordsByCountry } }),
   },
   {
     name: "add_keywords",
     scope: "track:write", credits: 0, write: true, title: "Add keywords (preview)",
-    description: "PREVIEW ONLY: add keywords to an app's tracked list. The diff names the keywords that are already tracked separately — they are not added twice. Apply with confirm_action after the user approves.",
+    description: "PREVIEW ONLY: add keywords to an app, country by country. Each country keeps its own keyword list. Pass keywords with countries to add the same words to those countries only, keywords alone to add them to every country the app tracks, or keywordsByCountry to add a different list to each country in one call. The tracked-keyword quota counts keyword × country pairs: one keyword added in 40 countries uses 40. The diff shows each country's change, the keywords already tracked (not added twice) and the quota after the change. Apply with confirm_action after the user approves.",
     inputSchema: {
       type: "object",
-      properties: { appId: { type: "string", description: "app id from list_apps" }, keywords: { type: "array", items: { type: "string" }, description: "up to 50 keywords" } },
-      required: ["appId", "keywords"],
+      properties: {
+        appId: { type: "string", description: "app id from list_apps" },
+        keywords: { type: "array", items: { type: "string" }, description: "up to 50 keywords" },
+        countries: { type: "array", items: { type: "string" }, description: "two-letter countries the app tracks to add keywords in; leave out for every tracked country" },
+        keywordsByCountry: { type: "object", additionalProperties: { type: "array", items: { type: "string" } }, description: "instead of keywords + countries: a list per country, e.g. {\"us\": [\"sleep sounds\"], \"jp\": [\"睡眠\"]}; up to 150 per country and 2,500 keyword × country pairs per call" },
+      },
+      required: ["appId"],
     },
-    run: (a) => api("/v1/actions", { action: "add_keywords", args: { appId: a.appId, keywords: a.keywords } }),
+    run: (a) => api("/v1/actions", { action: "add_keywords", args: { appId: a.appId, keywords: a.keywords, countries: a.countries, keywordsByCountry: a.keywordsByCountry } }),
   },
   {
     name: "remove_keywords",
     scope: "track:write", credits: 0, write: true, destructive: true, title: "Remove keywords (preview)",
-    description: "PREVIEW ONLY: stop tracking keywords for an app. Their measured history stays, but the ranks stop being collected. Apply with confirm_action after the user approves.",
+    description: "PREVIEW ONLY: stop tracking keywords for an app, country by country. Pass keywords with countries to remove them in those countries only, keywords alone to remove them everywhere, or keywordsByCountry for a different list per country. A country keeps at least one keyword; to stop tracking a country, remove the country in Storelift. Measured history stays, but the ranks stop being collected. The diff shows each country's change and the quota after it. Apply with confirm_action after the user approves.",
     inputSchema: {
       type: "object",
-      properties: { appId: { type: "string", description: "app id from list_apps" }, keywords: { type: "array", items: { type: "string" } } },
-      required: ["appId", "keywords"],
+      properties: {
+        appId: { type: "string", description: "app id from list_apps" },
+        keywords: { type: "array", items: { type: "string" }, description: "up to 50 keywords" },
+        countries: { type: "array", items: { type: "string" }, description: "two-letter countries to remove keywords in; leave out for every tracked country" },
+        keywordsByCountry: { type: "object", additionalProperties: { type: "array", items: { type: "string" } }, description: "instead of keywords + countries: a list per country, e.g. {\"us\": [\"white noise\"]}" },
+      },
+      required: ["appId"],
     },
-    run: (a) => api("/v1/actions", { action: "remove_keywords", args: { appId: a.appId, keywords: a.keywords } }),
+    run: (a) => api("/v1/actions", { action: "remove_keywords", args: { appId: a.appId, keywords: a.keywords, countries: a.countries, keywordsByCountry: a.keywordsByCountry } }),
   },
   {
     name: "add_rivals",
