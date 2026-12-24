@@ -99,6 +99,11 @@ export function parseArgs(argv) {
 }
 
 /* ── BİÇİM ── */
+/** Review and store text can carry terminal control sequences (clear the screen, fake a title). Text output drops every
+ * control character but newline and tab; JSON output keeps the data and writes the ones JSON leaves raw as escapes. */
+export const terminalSafe = (s, json = false) => (json
+  ? String(s).replace(/[\u007f-\u009f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)
+  : String(s).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, ""));
 /** Sütunları hizalanmış düz tablo; boş liste için `empty` satırı. null hücre "-", boş metin boş kalır. */
 export function table(headers, rows, empty = "(none)") {
   if (!rows.length) return empty;
@@ -122,16 +127,21 @@ export function formatApps(body) {
 }
 
 export function formatKeywords(body) {
+  if (body?.countryTracked === false) return `${String(body.country || "").toUpperCase()} is not a tracked storefront of this app (tracked: ${(body.trackedCountries || []).join(", ") || "none"}).`;
   if (body?.live === false) return `${String(body.country || "").toUpperCase()} ${body.platform}: not measured yet.`;
   const head = `${String(body?.country || "").toUpperCase()} ${body?.platform || ""}${body?.measuredAt ? `, measured ${day(body.measuredAt)}` : ""}`;
   const rows = (body?.keywords || []).map((k) => [k.term, rankText(k), k.demand ?? null]);
   return `${head}\n${table(["TERM", "RANK", "POPULARITY"], rows, "No keywords in this storefront.")}`;
 }
 
-/** `ranks`: geçmiş serisinden tek terim. Seri anahtarı iOS'ta terim, Play'de `android|terim`. */
+/** The history series of one term: keys are `ios|term` / `android|term`; an older answer named iOS terms without a prefix. */
+const seriesOf = (body, term, platform) => {
+  const series = body?.series || {}, name = String(term).trim().toLowerCase();
+  return series[`${platform}|${name}`] ?? (platform === "ios" ? series[name] : undefined);
+};
+/** `ranks`: one term from the history series. */
 export function formatRanks(body, term, platform = "ios") {
-  const key = platform === "android" ? `android|${term}` : term;
-  const series = body?.series?.[key];
+  const series = seriesOf(body, term, platform);
   if (!Array.isArray(series)) return { text: `"${term}" has no ${platform} history in ${String(body?.country || "").toUpperCase()}. Track it first, or check the term with "storelift keywords".`, found: false };
   const points = series.filter((p) => Array.isArray(p) && typeof p[0] === "string");
   const last = points[points.length - 1];
@@ -200,7 +210,9 @@ export async function main(argv, io = { out: (s) => process.stdout.write(s + "\n
     io.err("storelift: STORELIFT_API_KEY is not set. Generate a key at Storelift > Settings > API keys, then export STORELIFT_API_KEY=sl_live_...");
     return 2;
   }
-  const print = (body, text) => io.out(options.json ? JSON.stringify(body, null, 2) : text);
+  const printText = (text) => io.out(terminalSafe(text));
+  const printJson = (body, write = io.out) => write(terminalSafe(JSON.stringify(body, null, 2), true));
+  const print = (body, text) => (options.json ? printJson(body) : printText(text));
   try {
     if (command === "apps") {
       const body = await callTool("list_apps", {});
@@ -212,9 +224,8 @@ export async function main(argv, io = { out: (s) => process.stdout.write(s + "\n
       const body = await callTool("get_history", { appId: args.appId, country: options.country });
       const r = formatRanks(body, args.term, options.platform || "ios");
       if (options.json) {
-        const key = (options.platform || "ios") === "android" ? `android|${args.term}` : args.term;
-        io.out(JSON.stringify({ country: body?.country ?? null, platform: options.platform || "ios", term: args.term, from: body?.from ?? null, to: body?.to ?? null, series: body?.series?.[key] ?? null }, null, 2));
-      } else io.out(r.text);
+        printJson({ country: body?.country ?? null, platform: options.platform || "ios", term: args.term, from: body?.from ?? null, to: body?.to ?? null, series: seriesOf(body, args.term, options.platform || "ios") ?? null });
+      } else printText(r.text);
       if (!r.found) return 1;
     } else if (command === "reviews") {
       const body = await callTool("get_reviews", { appId: args.appId, country: options.country });
@@ -238,8 +249,8 @@ export async function main(argv, io = { out: (s) => process.stdout.write(s + "\n
       io.err(`storelift: ${e.message}`);
       return 2;
     }
-    io.err(`storelift: ${e.message}`);
-    if (options.json && e.ayrinti) io.err(JSON.stringify(e.ayrinti, null, 2));
+    io.err(terminalSafe(`storelift: ${e.message}`));
+    if (options.json && e.ayrinti) printJson(e.ayrinti, io.err);
     return 1;
   }
 }

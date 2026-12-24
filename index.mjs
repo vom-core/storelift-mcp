@@ -171,14 +171,17 @@ const TOOLS = [
     name: "list_apps",
     scope: "apps:read", credits: 1, title: "List tracked apps",
     description: "List the apps tracked in this Storelift account (id, name, countries, keywords). Call this first — every other tool needs an appId from here.",
-    inputSchema: { type: "object", properties: {} },
-    run: () => api("/v1/apps"),
+    inputSchema: {
+      type: "object",
+      properties: { cursor: { type: "string", description: "nextCursor from the previous list_apps answer: the next 200 apps" } },
+    },
+    run: (a) => api(`/v1/apps?cursor=${encodeURIComponent(a?.cursor || "")}`),
   },
   {
     name: "get_keywords",
     scope: "apps:read", credits: 1, title: "Keyword ranks",
     description:
-      "Keyword ranks for one app in one App Store / Google Play country. THREE STATES ARE DISTINCT: measured=false means the query could not be measured, rank=null means it was measured but the app is absent from the top results, rank=<number> is the rank. Never collapse them into one — counting an unmeasured day as zero produces a false answer.",
+      "Keyword ranks for one app in one App Store / Google Play country. THREE STATES ARE DISTINCT: measured=false means the query could not be measured, rank=null means it was measured but the app is absent from the top results, rank=<number> is the rank. Never collapse them into one — counting an unmeasured day as zero produces a false answer. On plans with competitor coverage a row may carry rivalCoverage {inTop10, total} (how many of the app's competitors are in the top 10 for that keyword), and rivalGaps lists keywords where competitors rank in the top 10 and the app does not (ourRank null = not ranked).",
     inputSchema: {
       type: "object",
       properties: {
@@ -275,16 +278,18 @@ const TOOLS = [
     name: "get_reviews",
     scope: "reviews:read", credits: 1, title: "Recent reviews",
     description:
-      "Recent reviews for one country: `list` holds the App Store reviews, `android` the Google Play reviews (a shorter window), each with its text, rating and date. `newCount` is how many arrived since the previous measurement; on an older record it arrives as null, so read it as unknown rather than zero. `android: null` means that Play page is awaiting its first measurement, and an empty list means the page has no reviews.",
+      "Recent reviews for one country: `list` holds the App Store reviews, `android` the Google Play reviews (a shorter window), each with its text, rating and date. `newCount` is how many arrived since the previous measurement; on an older record it arrives as null, so read it as unknown rather than zero. `android: null` means that Play page is awaiting its first measurement, and an empty list means the page has no reviews. A list holds the newest 500 in the plan's window; when more are stored the answer carries `nextCursor` (App Store) or `androidNextCursor` (Google Play): pass it back as `cursor` with `store` to read the next 500 older ones, until no cursor comes back.",
     inputSchema: {
       type: "object",
       properties: {
         appId: { type: "string", description: "app id from list_apps" },
         country: { type: "string", description: "country code, e.g. tr, us (defaults to the app's first country)" },
+        cursor: { type: "string", description: "nextCursor or androidNextCursor from the previous get_reviews answer: the next 500 older reviews" },
+        store: { type: "string", enum: ["ios", "android"], description: "which list the cursor continues (ios for nextCursor, android for androidNextCursor)" },
       },
       required: ["appId"],
     },
-    run: (a) => api(`/v1/apps/${a.appId}/reviews?country=${a.country || ""}`),
+    run: (a) => api(`/v1/apps/${a.appId}/reviews?country=${a.country || ""}${a.cursor ? `&cursor=${encodeURIComponent(a.cursor)}&store=${encodeURIComponent(a.store || "ios")}` : ""}`),
   },
   {
     name: "get_charts",
@@ -655,7 +660,7 @@ const TOOLS = [
     name: "list_alerts",
     scope: "apps:read", credits: 1, title: "Alert feed",
     description:
-      "The alert feed of this workspace — rank drops and rises, keywords entering or leaving the results, rivals passing you or being passed, rival listing changes, Apple Ads rule and management-fee steps, finished keyword discovery runs — newest first, with the unread count. Same feed as the bell in the dashboard.",
+      "The alert feed of this workspace — rank drops and rises, keywords entering or leaving the results, rivals passing you or being passed, rival listing changes, Apple Ads rule and management-fee steps, finished keyword discovery runs — newest first, with the unread count. A key with only `apps:read` does not get every alert: Apple Ads alerts need `ads:read`, download jumps need `revenue:read`, and team and access alerts are never sent through the API.",
     inputSchema: {
       type: "object",
       properties: {
@@ -757,7 +762,7 @@ const TOOLS = [
   {
     name: "get_store_funnel",
     scope: "revenue:read", credits: 1, title: "App Store funnel",
-    description: "The App Store conversion funnel for one app from App Store Connect analytics: impressions → product page views → downloads, today's point plus the day-by-day history, with the traffic-source and custom-product-page breakdowns when Apple provides them. Google Play has no equivalent here. connected=false means App Store Connect is not connected.",
+    description: "The App Store conversion funnel for one app from App Store Connect analytics: impressions, product page views and first-time downloads, today's point plus the day-by-day history, with the traffic-source and custom-product-page breakdowns when Apple provides them. Conversion rate is downloads ÷ impressions (Apple's definition; current.conversionRate). Do not divide downloads by page views: most App Store downloads come straight from the search results without opening the product page, so that ratio often passes 100%. Google Play has no equivalent here. connected=false means App Store Connect is not connected.",
     inputSchema: {
       type: "object",
       properties: {
@@ -879,7 +884,7 @@ const TOOLS = [
     name: "get_change_impact",
     scope: "revenue:read", credits: 1, title: "Change impact",
     description:
-      "What a change did: for one change day (a new version, screenshots, subtitle, keyword field, a campaign start — defaults to the latest change on the listing timeline) compares the same number of days before and after, side by side: keyword ranks (up/down/entered/dropped and the biggest moves), the App Store funnel (impressions, page views, downloads per day and the conversion rates), downloads from the sales report, and subscription revenue and trial/paid starts per day, each with the change in percent. The change day itself is left out of both windows. complete=false means the after window is still running. recentChanges lists the last change days to pick another one.",
+      "What a change did: for one change day (a new version, screenshots, subtitle, keyword field, a campaign start — defaults to the latest change on the listing timeline) compares the same number of days before and after, side by side: keyword ranks (up/down/entered/dropped and the biggest moves), the App Store funnel (impressions, page views, downloads per day and the rates: page views ÷ impressions, conversion = downloads ÷ impressions), downloads from the sales report, and subscription revenue and trial/paid starts per day, each with the change in percent. The change day itself is left out of both windows. complete=false means the after window is still running. recentChanges lists the last change days to pick another one.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1039,13 +1044,13 @@ const TOOLS = [
   {
     name: "create_alert_rule",
     scope: "track:write", credits: 0, write: true, openWorld: true, title: "Turn on alert rule (preview)",
-    description: "PREVIEW ONLY: turn on an alert rule and choose where it is delivered. Rules: dropped_out (a keyword leaves the measured results), rank_drop (falls by dropBy places or more, 3–50), rank_rise, entered, rival_passed (a rival moves above you), rival_beaten, rival_event (a rival's version, price, name, icon, screenshots or rating changes), asa_rule (an Apple Ads rule fired), chart_drop (the app falls hard in or out of its category's free, paid or grossing list), chart_enter (the app enters the top 100 of its category's free, paid or grossing list), featured (the App Store features the app on a story or collection), review_wave (a wave of new 1-star reviews), new_review (a new review arrives; the star filter is set in Settings), app_gone (your own app can no longer be found in a country's store), app_back (it is back in that store), submission_status (your version's App Review status changes: in review, approved, live, rejected, withdrawn or removed; needs App Store Connect connected), ai_mention_lost (an AI assistant stops naming the app for a keyword it named before), off_topic, weekly (the weekly summary). Channels: telegram, slack, webhook, discord, teams (Microsoft Teams), googlechat (Google Chat). They are connected in Settings → Connections and a rule only chooses among them; each alert goes to one connected channel the rule allows. Connecting a new webhook needs Pro (one already connected keeps working); the other channels connect on every plan. Alerts also always appear in the dashboard. keywordScope all|tagged, rivalScope all|manual. The preview shows the rule before and after; apply with confirm_action after the user approves.",
+    description: "PREVIEW ONLY: turn on an alert rule and choose where it is delivered. Rules: dropped_out (a keyword leaves the measured results), rank_drop (falls by dropBy places or more, 3–50, or out of the top 3 or top 10), rank_rise (the same rule upward), entered (into the top 100), rival_passed (a rival moves above you), rival_beaten, rival_event (a rival's version, price, name, icon, screenshots or rating changes), asa_rule (an Apple Ads rule fired), chart_drop (the app falls hard in or out of its category's free, paid or grossing list), chart_enter (the app enters the top 200 of its category's free, paid or grossing list), featured (the App Store features the app on a story or collection), review_wave (a wave of new 1-star reviews), new_review (a new review arrives; the star filter is set in Settings), app_gone (your own app can no longer be found in a country's store), app_back (it is back in that store), submission_status (your version's App Review status changes: in review, approved, live, rejected, withdrawn or removed; needs App Store Connect connected), ai_mention_lost (an AI assistant stops naming the app for a keyword it named before), off_topic, weekly (the weekly summary). Channels: telegram, slack, webhook, discord, teams (Microsoft Teams), googlechat (Google Chat). They are connected in Settings → Connections and a rule only chooses among them; each alert goes to one connected channel the rule allows. Connecting a new webhook needs Pro (one already connected keeps working); the other channels connect on every plan. Alerts also always appear in the dashboard. keywordScope all|tagged, rivalScope all|manual. The preview shows the rule before and after; apply with confirm_action after the user approves.",
     inputSchema: {
       type: "object",
       properties: {
         type: { type: "string", enum: ["dropped_out", "rank_drop", "rank_rise", "entered", "rival_passed", "rival_beaten", "rival_event", "asa_rule", "chart_drop", "chart_enter", "featured", "review_wave", "new_review", "app_gone", "app_back", "submission_status", "ai_mention_lost", "off_topic", "weekly"] },
         channels: { type: "array", items: { type: "string", enum: ["telegram", "slack", "webhook", "discord", "teams", "googlechat"] }, description: "delivery channels for this rule (defaults to the workspace's connected channels)" },
-        dropBy: { type: "integer", description: "places a keyword must fall to alert, 3–50 (rank_drop)" },
+        dropBy: { type: "integer", description: "places a keyword must move to alert, 3–50 (rank_drop, rank_rise); crossing the top 3 or top 10 alerts regardless" },
         keywordScope: { type: "string", enum: ["all", "tagged"] },
         rivalScope: { type: "string", enum: ["all", "manual"] },
       },
@@ -1056,7 +1061,7 @@ const TOOLS = [
   {
     name: "delete_alert_rule",
     scope: "track:write", credits: 0, write: true, destructive: true, title: "Turn off alert rule (preview)",
-    description: "PREVIEW ONLY: turn an alert rule off (the same rule names as create_alert_rule). Existing alerts stay in the feed. Apply with confirm_action after the user approves; create_alert_rule turns it back on.",
+    description: "PREVIEW ONLY: turn an alert rule off (the same rule names as create_alert_rule): no new alert of that kind is sent or added to the feed. Measurement goes on: the Today page still counts every rank and competitor move. Existing alerts stay in the feed. Apply with confirm_action after the user approves; create_alert_rule turns it back on.",
     inputSchema: {
       type: "object",
       properties: { type: { type: "string", enum: ["dropped_out", "rank_drop", "rank_rise", "entered", "rival_passed", "rival_beaten", "rival_event", "asa_rule", "chart_drop", "chart_enter", "featured", "review_wave", "new_review", "app_gone", "app_back", "submission_status", "ai_mention_lost", "off_topic", "weekly"] } },
@@ -1129,7 +1134,7 @@ const TOOLS = [
   {
     name: "set_daily_budget",
     scope: "ads:write", credits: 0, write: true, destructive: true, openWorld: true, title: "Set campaign daily budget (preview)",
-    description: "PREVIEW ONLY: set the daily budget of an Apple Ads campaign. Guardrails: one step may not move the budget by more than 50%, the absolute cap is 10,000, and there is a limit of 20 ads actions per day. Apply only with the user's explicit approval.",
+    description: "PREVIEW ONLY: set the daily budget of an Apple Ads campaign. Guardrails: one step may not move the budget by more than 50%, the absolute cap is 10,000 USD in the account's own currency, and there is a limit of 20 ads actions per day. Apply only with the user's explicit approval.",
     inputSchema: {
       type: "object",
       properties: { campaignId: { type: "string" }, amount: { type: "number", description: "new daily budget in the account currency" }, currency: { type: "string" } },
@@ -1245,7 +1250,7 @@ const TOOLS = [
         country: { type: "string", description: "storefront code, e.g. us (defaults to us)" },
         kind: { type: "string", description: "free, paid or grossing" },
         genre: { type: "string", description: "Apple genre id, e.g. 6007; omit for the overall chart" },
-        limit: { type: "number", description: "how many rows, up to 100" },
+        limit: { type: "number", description: "how many rows, up to 200 (default 100); estimates cover the first 100" },
         estimates: { type: "boolean", description: "true adds each rank's monthly value (50 credits per row)" },
       },
     },
@@ -1361,7 +1366,7 @@ const TOOLS = [
     name: "hive_keyword_ranks",
     scope: "hive:read", credits: 10, title: "Search results by day",
     description:
-      "Who ranks where for any search term in one storefront, day by day: the ordered app ids in that storefront's search results, each with its rating count. One call returns up to 1,000 rows (days × depth); pass the ids to hive_app_details for names. 10 credits for up to 7 days, 20 for up to 30, 40 for up to 90.",
+      "Who ranks where for a keyword in one storefront, day by day. It answers for keywords you track and keywords known from public sources; any other term returns no days. Each day holds the ordered app ids in that storefront's search results, each with its rating count. One call returns up to 1,000 rows (days × depth); pass the ids to hive_app_details for names. 10 credits for up to 7 days, 20 for up to 30, 40 for up to 90.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1574,6 +1579,13 @@ const argumanHatasi = (tool, a) => {
     if (v === undefined || v === null || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v))) continue;
     if (typeof v !== "string" || /[&#?=%\/\\\u0000-\u001f]/.test(v)) return `${k} is not a valid value.`;
   }
+  /* The server reads every store value but "android" as the App Store: "Android" or "google_play" came back as App
+     Store data without a word (22 Dec 2026). An empty value and any spelling of "ios" keep working. */
+  for (const k of ["platform", "store"]) {
+    const v = args[k];
+    if (!tool?.inputSchema?.properties?.[k]?.enum?.includes("android") || typeof v !== "string") continue;
+    if (v !== "android" && v.trim() && v.trim().toLowerCase() !== "ios") return `${k} must be "ios" or "android".`;
+  }
   return null;
 };
 
@@ -1639,14 +1651,15 @@ const kaynakEsle = (uri, resources) => {
 
 /* MCP KAYNAKLARI (resources; MCP_TASARIM §3.5) — istemci bağlama "ekle" diye
    sunuyor. Okuma kapsamı ve kredisi aynı /v1 yolununki; `docs/*` sabit metin,
-   kredisiz. `subscribe` yok (durumsuz uç). */
+   kredisiz. `subscribe` yok (durumsuz uç). `thirdPartyText`: the answer carries text written by others (reviews,
+   app names), so resources/read closes it with the same note a tool result carries. */
 const KAYNAKLAR = [
   { uri: "storelift://account", name: "Account", description: "Plan, scopes, readable apps, credit balance (0 credits).", mimeType: "application/json", run: () => api("/v1/account") },
   { uri: "storelift://usage", name: "Usage", description: "Every quota with used / limit / reset (0 credits).", mimeType: "application/json", run: () => api("/v1/usage") },
-  { uri: "storelift://apps", name: "Tracked apps", description: "The apps this account tracks, with countries and keyword counts.", mimeType: "application/json", run: () => api("/v1/apps") },
-  { uriTemplate: "storelift://apps/{appId}", name: "App card", description: "One app with its latest measurement snapshot.", mimeType: "application/json", run: (a) => api(`/v1/apps/${a.appId}`) },
-  { uriTemplate: "storelift://apps/{appId}/keywords/{country}", name: "Keyword table", description: "Keyword ranks for one app in one storefront (iOS).", mimeType: "application/json", run: (a) => api(`/v1/apps/${a.appId}/keywords?country=${a.country}&platform=ios`) },
-  { uriTemplate: "storelift://apps/{appId}/reviews/{country}", name: "Recent reviews", description: "Recent App Store and Google Play reviews for one storefront.", mimeType: "application/json", run: (a) => api(`/v1/apps/${a.appId}/reviews?country=${a.country}`) },
+  { uri: "storelift://apps", name: "Tracked apps", description: "The apps this account tracks, with countries and keyword counts.", mimeType: "application/json", thirdPartyText: true, run: () => api("/v1/apps") },
+  { uriTemplate: "storelift://apps/{appId}", name: "App card", description: "One app with its latest measurement snapshot.", mimeType: "application/json", thirdPartyText: true, run: (a) => api(`/v1/apps/${a.appId}`) },
+  { uriTemplate: "storelift://apps/{appId}/keywords/{country}", name: "Keyword table", description: "Keyword ranks for one app in one storefront (iOS).", mimeType: "application/json", thirdPartyText: true, run: (a) => api(`/v1/apps/${a.appId}/keywords?country=${a.country}&platform=ios`) },
+  { uriTemplate: "storelift://apps/{appId}/reviews/{country}", name: "Recent reviews", description: "Recent App Store and Google Play reviews for one storefront.", mimeType: "application/json", thirdPartyText: true, run: (a) => api(`/v1/apps/${a.appId}/reviews?country=${a.country}`) },
   {
     uri: "storelift://docs/data-states", name: "Data states", description: "How to read measured / absent / ranked — not_measured is not zero.", mimeType: "text/markdown",
     text: [
@@ -1708,7 +1721,7 @@ async function handle(req) {
     try {
       const k = resourceMatch.kaynak;
       const text = k.text !== undefined ? (typeof k.text === "function" ? k.text() : k.text) : JSON.stringify(await k.run(resourceMatch.args), null, 2);
-      return ok(id, { contents: [{ uri: params.uri, mimeType: k.mimeType, text }] });
+      return ok(id, { contents: [{ uri: params.uri, mimeType: k.mimeType, text }, ...(k.thirdPartyText ? [{ uri: params.uri, mimeType: "text/plain", text: THIRD_PARTY_TEXT_NOTE }] : [])] });
     } catch (e) {
       return err(id, e.message);
     }

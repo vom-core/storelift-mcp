@@ -143,7 +143,7 @@ storelift-mcp 1.5.0 and the remote endpoint carry the same 85 tools.
 | `get_listing_timeline` | dated listing changes (version, screenshots, events, featuring, keyword field), each with the rank movement around it |
 | `get_chart_movers` | risers, fallers and new entrants in the app's own category, with the app's and its rivals' place (Pro) |
 | `get_featuring` | editorial cards, In-App Events and the similar-apps shelf per country, with dated history |
-| `list_alerts` | the workspace's alert feed and unread count |
+| `list_alerts` | the workspace's alert feed and unread count. With only `apps:read`, Apple Ads alerts (`ads:read`) and download jumps (`revenue:read`) are left out; team and access alerts never leave through a key |
 | `get_portfolio_overview` | today across every app: users, revenue, trials, totals and the subscription feed |
 | `get_today` | one app's day: purchases and trials, new reviews, rank and category moves, new entrants, events and yesterday's store figures |
 | `get_keyword_competition` | how many apps compete on each keyword |
@@ -194,7 +194,7 @@ draw on the same credit balance as the Storelift API — one meter for both.
 | `hive_search_apps` | any app's id from a name, developer, store link or package name |
 | `hive_similar_apps` | the store's similar-apps shelf for any app, with categories and names |
 | `hive_app_reviews` | any app's recent reviews and star distribution, reviewer names left out |
-| `hive_keyword_ranks` | who ranks where for any search term, day by day, up to 1,000 rows per call |
+| `hive_keyword_ranks` | who ranks where, day by day, for keywords you track and keywords known from public sources, up to 1,000 rows per call; any other term returns no days |
 | `hive_keyword_metrics` | stored popularity (1–100) and difficulty (0–100) of one exact keyword, each with its own evidence and freshness; missing stays null, never zero |
 | `hive_measure_keyword_metrics` | measure a missing or stale keyword metric on request (`hive:measure`, opt-in: chosen on the API key, or approved separately on the OAuth consent screen). Fresh values cost no new work; `wait` up to 20 s returns the stored result |
 | `hive_keyword_spy` | the keywords any app ranks for and its rank on each (`hive:spy`; one spy per app per 30 days, unmetered on Hive Explorer) |
@@ -230,7 +230,7 @@ test keys (`sl_test_`) never write.
 | `update_listing` | rewrite App Store listing text for one language, editable version only, never submits → `jobId` | `listing:write` |
 | `pause_campaign` | pause an Apple Ads campaign → `jobId` | `ads:write` |
 | `resume_campaign` | resume an Apple Ads campaign → `jobId` | `ads:write` |
-| `set_daily_budget` | set a campaign's daily budget (±50% per step, cap 10,000, 20 actions/day) | `ads:write` |
+| `set_daily_budget` | set a campaign's daily budget (±50% per step, cap 10,000 USD in the account's currency, 20 actions/day) | `ads:write` |
 | `set_keyword_bid` | set a keyword's bid (±50% per step, minimum 0.10) | `ads:write` |
 | `pause_keyword` | pause an Apple Ads keyword | `ads:write` |
 | `resume_keyword` | resume a paused Apple Ads keyword | `ads:write` |
@@ -260,7 +260,7 @@ Generated from the sandbox data set of 2026-09-28: a test key (`sl_test_…`) an
 
 ### Ask who ranks above you
 
-Tools: `list_apps` → `get_rivals` · scope `apps:read` · 2 credits with a live credential · tools in storelift-mcp 1.5.0 and later (current package: storelift-mcp 1.7.0); the test key and the note that closes a result need version 1.7.0 of the server.
+Tools: `list_apps` → `get_rivals` · scope `apps:read` · 2 credits with a live credential · tools in storelift-mcp 1.5.0 and later (current package: storelift-mcp 1.8.0); the test key and the note that closes a result need version 1.8.0 of the server.
 
 The call the client sends:
 
@@ -301,7 +301,7 @@ The first part of the result (`content[0].text`); `rivals` shows 2 of 3 rows:
 
 ### See what a credential can read
 
-Tool: `whoami` · no scope · 0 credits · tools in storelift-mcp 1.5.0 and later (current package: storelift-mcp 1.7.0); the test key and the note that closes a result need version 1.7.0 of the server. Over HTTP the same answer is `GET /v1/account`.
+Tool: `whoami` · no scope · 0 credits · tools in storelift-mcp 1.5.0 and later (current package: storelift-mcp 1.8.0); the test key and the note that closes a result need version 1.8.0 of the server. Over HTTP the same answer is `GET /v1/account`.
 
 ```json
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"whoami","arguments":{}}}
