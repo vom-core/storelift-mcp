@@ -260,7 +260,7 @@ Generated from the sandbox data set: a test key (`sl_test_…`) and `/v1/sandbox
 
 ### Ask who ranks above you
 
-Tools: `list_apps` → `get_rivals` · scope `apps:read` · 2 credits with a live credential · tools in storelift-mcp 1.5.0 and later (current package: storelift-mcp 1.8.1); the test key and the note that closes a result need version 1.8.1 of the server.
+Tools: `list_apps` → `get_rivals` · scope `apps:read` · 2 credits with a live credential · tools in storelift-mcp 1.5.0 and later (current package: storelift-mcp 1.8.2); the test key and the note that closes a result need version 1.8.2 of the server.
 
 The call the client sends:
 
@@ -301,7 +301,7 @@ The first part of the result (`content[0].text`); `rivals` shows 2 of 3 rows:
 
 ### See what a credential can read
 
-Tool: `whoami` · no scope · 0 credits · tools in storelift-mcp 1.5.0 and later (current package: storelift-mcp 1.8.1); the test key and the note that closes a result need version 1.8.1 of the server. Over HTTP the same answer is `GET /v1/account`.
+Tool: `whoami` · no scope · 0 credits · tools in storelift-mcp 1.5.0 and later (current package: storelift-mcp 1.8.2); the test key and the note that closes a result need version 1.8.2 of the server. Over HTTP the same answer is `GET /v1/account`.
 
 ```json
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"whoami","arguments":{}}}
@@ -353,8 +353,7 @@ that shipped that day, a wave of one-star reviews, a chart drop. `get_store_page
 `get_reviews` and `get_charts` exist so the model can look there instead of
 explaining everything with the one number it can see.
 
-Google Play is absent from `get_charts` on purpose: it has no public top chart,
-and a number here would be invented.
+`get_charts` covers the App Store only; it does not return Google Play charts.
 
 AI visibility is an **observation, not a ranking**: a model's knowledge is frozen
 at a date and the answer is not identical every time. Read the trend, not a

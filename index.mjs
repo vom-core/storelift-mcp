@@ -122,6 +122,15 @@ const HATA_METNI_NOTR = {
    alma ya da fiyat geçen cümle atılır, geriye bir şey kalmazsa plan cümlesi döner. */
 const hataCumlesi = (errorBody, nonCommercial = false) => {
   const errorCode = errorBody?.error;
+  /* A daily limit is not "wait a few seconds" (31 Dec 2026): an assistant repeated the same call for hours. The sentence
+     says when the allowance renews and what still answers; the numbers follow in the detail block. */
+  if (errorCode === "rate_limited" && errorBody.resetsAt) {
+    const savedRanks = "The saved ranks of tracked keywords stay readable with get_keywords.";
+    if (errorBody.reason === "limit_ip") return `Today's live checks for this workspace are used up${errorBody.limit ? ` (${errorBody.limit} a day)` : ""}. Do not retry today: the allowance renews at ${errorBody.resetsAt}. ${savedRanks}`;
+    if (errorBody.reason === "limit_global") return `Live checks are closed until ${errorBody.resetsAt}. Do not retry before then. ${savedRanks}`;
+    return `Today's request allowance for this key is used up. Do not retry today: it renews at ${errorBody.resetsAt}.`;
+  }
+  if (errorCode === "rate_limited" && errorBody.reason === "limit_busy") return "Live checks are busy this minute. Wait a minute, then try once more.";
   const requiredPlan = errorCode === "plan_required" ? { pro: "Pro", studio: "Studio" }[errorBody.plan] : null;
   if (nonCommercial) {
     if (errorCode === "plan_required" && !requiredPlan && errorBody.earliest) return `This workspace reads history from ${errorBody.earliest} on. Ask for a range that starts on or after that day.`;
@@ -181,7 +190,7 @@ const TOOLS = [
     name: "get_keywords",
     scope: "apps:read", credits: 1, title: "Keyword ranks",
     description:
-      "Keyword ranks for one app in one App Store / Google Play country. THREE STATES ARE DISTINCT: measured=false means the query could not be measured, rank=null means it was measured but the app is absent from the top results, rank=<number> is the rank. Never collapse them into one — counting an unmeasured day as zero produces a false answer. On plans with competitor coverage a row may carry rivalCoverage {inTop10, total} (how many of the app's competitors are in the top 10 for that keyword), and rivalGaps lists keywords where competitors rank in the top 10 and the app does not (ourRank null = not ranked).",
+      "Keyword ranks for one app in one App Store / Google Play country. THREE STATES ARE DISTINCT: measured=false means the query could not be measured, rank=null means it was measured but the app is absent from the top results, rank=<number> is the rank. Never collapse them into one — counting an unmeasured day as zero produces a false answer. An App Store row may carry nameResults {word}: the keyword is the app's own name, the app is not in the results, and the store shows apps named with that similar word first. The store may be reading the name as a misspelling; this is not confirmed, so present it as a possibility. On plans with competitor coverage a row may carry rivalCoverage {inTop10, total} (how many of the app's competitors are in the top 10 for that keyword), and rivalGaps lists keywords where competitors rank in the top 10 and the app does not (ourRank null = not ranked).",
     inputSchema: {
       type: "object",
       properties: {
@@ -213,7 +222,7 @@ const TOOLS = [
     name: "get_ai_visibility",
     scope: "ai:read", credits: 1, title: "AI visibility results",
     description:
-      "App mentions in a dated sample of AI assistant answers; this does not reproduce what every user sees. The ai:read scope is required. A question that could not be asked is not a zero score. Read the dated sample and its question count; it is not a universal ranking or a measure of all consumer answers.",
+      "App mentions in a dated sample of AI assistant answers; this does not reproduce what every user sees. The ai:read scope is required. A question that could not be asked is not a zero score. Read the dated sample and its question count; it is not a universal ranking or a measure of all consumer answers. When this country has no result (measured=false), measuredElsewhere lists the app's countries that have one: name them. zeroStreak = the latest measured countries in a row that never named the app.",
     inputSchema: {
       type: "object",
       properties: {
@@ -228,7 +237,7 @@ const TOOLS = [
     name: "run_ai_visibility_check",
     scope: "ai:read", credits: 1, harcar: true, openWorld: true, title: "Run AI visibility check",
     description:
-      "Start an AI visibility sample for one app in one country. Requires the ai:read scope. Uses one AI visibility run from the workspace's allowance; get_ai_visibility returns the result. One measurement per app runs at a time.",
+      "Start an AI visibility sample for one app in one country. Requires the ai:read scope. Uses one AI visibility run from the workspace's allowance; get_ai_visibility returns the result. One measurement per app runs at a time. Starts at once, without a preview: read get_ai_visibility first, and when it carries zeroStreak tell the user that the app was not named in those countries and a new one will most likely give the same result, then let them decide.",
     inputSchema: {
       type: "object",
       properties: {
@@ -295,7 +304,7 @@ const TOOLS = [
     name: "get_charts",
     scope: "apps:read", credits: 1, title: "Chart positions",
     description:
-      "App Store chart position for one country: current ranks per list (free / paid / grossing, overall and in category) plus their history. Google Play is absent on purpose — it has no public top chart, and a number here would be invented.",
+      "App Store chart position for one country: current ranks per list (free / paid / grossing, overall and in category) plus their history. App Store only: this tool does not return Google Play charts.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1240,7 +1249,7 @@ const TOOLS = [
     name: "market_charts",
     scope: "hive:read", credits: 10, title: "Top chart",
     description:
-      "One top chart as we last measured it: the ranked app ids for a storefront, list kind and optional category, with the day it was read. Pass `estimates: true` for each rank's monthly value (revenue on Top Grossing, downloads on Top Free) and what it takes to enter at #10, #50 and #100. 10 credits for the list; with estimates, 50 more per row returned. App Store only — Google Play has no public top chart, and a number there would be invented.",
+      "One top chart as we last measured it: the ranked app ids for a storefront, list kind and optional category, with the day it was read. Pass `estimates: true` for each rank's monthly value (revenue on Top Grossing, downloads on Top Free) and what it takes to enter at #10, #50 and #100. 10 credits for the list; with estimates, 50 more per row returned. App Store only: this tool does not return Google Play charts.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1592,7 +1601,7 @@ const argumanHatasi = (tool, a) => {
    "veri yok" sanıyordu. Yalnız bu alanlar araca geçer; uzak uç aynı kopyayı kullanır. */
 const hataAyrintisi = (errorBody) => {
   if (!errorBody || typeof errorBody !== "object" || Array.isArray(errorBody) || !(errorBody.metrics || errorBody.measurement || errorBody.resetsAt)) return null;
-  return Object.fromEntries(["error", "kind", "limit", "remaining", "resetsAt", "country", "platform", "term", "metrics", "measurementStarted", "measurement"].filter((k) => errorBody[k] !== undefined).map((k) => [k, errorBody[k]]));
+  return Object.fromEntries(["error", "reason", "kind", "limit", "remaining", "resetsAt", "country", "platform", "term", "metrics", "measurementStarted", "measurement"].filter((k) => errorBody[k] !== undefined).map((k) => [k, errorBody[k]]));
 };
 
 /* ── PAYLAŞILAN YARDIMCILAR — uzak uç (api/lib/mcp.mjs) bunları üretilmiş
