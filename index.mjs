@@ -316,7 +316,7 @@ const TOOLS = [
     name: "search_reviews",
     scope: "reviews:read", credits: 1, title: "Search reviews",
     description:
-      "Search one app's reviews in one storefront by text, star rating, app version and date range, newest first — up to 1,000 rows from the full review archive within your plan's review window. `total` is the match count; `truncated` tells you when more rows matched than you asked for.",
+      "Search one app's reviews in one storefront by text, star rating, app version and date range, newest first — up to 1,000 rows within your plan's review window. `total` is the match count; `truncated` tells you when more rows matched than you asked for.",
     inputSchema: {
       type: "object",
       properties: {
@@ -425,7 +425,7 @@ const TOOLS = [
     name: "get_keyword_competition",
     scope: "apps:read", credits: 1, title: "Keyword competition",
     description:
-      "How many apps compete on each keyword in one storefront, returned for terms seen on two or more apps. Defaults to the app's tracked keywords; pass `terms` to count candidates before you track them. `corpus` is the size of the set behind the count.",
+      "How many apps compete on each keyword in one storefront, returned for terms seen on two or more apps. Defaults to the app's tracked keywords; pass `terms` to count candidates before you track them.",
     inputSchema: {
       type: "object",
       properties: {
@@ -852,7 +852,7 @@ const TOOLS = [
     name: "get_pricing_offers",
     scope: "revenue:read", credits: 1, title: "Prices and offer codes",
     description:
-      "Product prices and offer codes for one app from the RevenueCat or Adapty webhook, over the plan's history window (9 months on Pro, up to 18 months on Studio; history.days and history.since give the exact window): per product and country, the price in force now (currency, local price, since when) and every fixed-price period with its trial starts, new paid subscriptions, trial conversions and revenue, plus each offer code with its first and last day and redemptions. A price change shows up as a new period, so before/after is read period by period. connected=false means neither webhook is connected.",
+      "Product prices and offer codes for one app from the RevenueCat or Adapty webhook, over the plan's history window (up to 9 months on Pro, up to 18 months on Studio; history.days gives the exact window): per product and country, the price in force now (currency, local price, since when) and every fixed-price period with its trial starts, new paid subscriptions, trial conversions and revenue, plus each offer code with its first and last day and redemptions. A price change shows up as a new period, so before/after is read period by period. connected=false means neither webhook is connected.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1201,20 +1201,17 @@ const TOOLS = [
     inputSchema: { type: "object", properties: { confirmToken: { type: "string", description: "confirmToken from the preview" } }, required: ["confirmToken"] },
     run: (a) => api("/v1/actions/confirm", { confirmToken: a.confirmToken }),
   },
-  /* ── v1.4 · PAZAR (Hive Explorer, 28 Eyl 2026) ─────────────────────────
+  /* ── v1.4 · PAZAR (Hive Explorer) ─────────────────────────
      Satış sayfası "Hive API ve MCP, aynı kredi bakiyesinden" diyor; Explorer'ın
      uçları MCP'de yoksa o cümle yarım kalıyordu. Hepsi `hive:read` kapsamı ve
      `HIVE_KREDI` tarifesi (api/lib/apikeys.mjs) — ayrı bir sayaç YOK.
-     ⛔ Açıklamalar ölçmediğimizi SÖYLÜYOR: ölçülmemiş karşılaştırma günü,
-     indeksin başlangıcı ve tahmini olmayan app'in sayısı (`noEstimate`)
-     burada da yazılı; model aracı çağırmadan önce neyin eksik olabileceğini
-     bilsin. Gelir/indirme/büyüme süzgeci 29 Eyl 2026'dan beri var (gece
-     indeksi APPEST#, collector/lib/app-est-index.mjs). */
+     Açıklama tahmini olmayan app'in sayısını (`noEstimate`) söyler; model
+     yanıtı ona göre okur. */
   {
     name: "find_apps",
     scope: "hive:read", credits: 20, title: "Find apps in charts",
     description:
-      "Find apps across the top charts we measure: filter by category, storefront, chart (Top Grossing, Top Free, Top Paid or Top iPad), rank range, first-seen date, name or publisher, and by monthly revenue, monthly downloads or 30-day growth. Pass `estimates: true` to get each row's monthly revenue and downloads from Hive, one figure each, with the day of the figure. When a revenue, download or growth filter is set, apps Hive has no figure for yet are left out and counted in `noEstimate`. 20 credits for the list; with figures, or with a revenue, download or growth filter, 50 more per row returned. The answer carries `coverage`, the day the first-seen index opens, so every date you read is a day we indexed.",
+      "Find apps across the top charts we measure: filter by category, storefront, chart (Top Grossing, Top Free, Top Paid or Top iPad), rank range, first-seen date, name or publisher, and by monthly revenue, monthly downloads or 30-day growth. Pass `estimates: true` to get each row's monthly revenue and downloads from Hive, one figure each, with the day of the figure. When a revenue, download or growth filter is set, apps Hive has no figure for yet are left out and counted in `noEstimate`. 20 credits for the list; with figures, or with a revenue, download or growth filter, 50 more per row returned.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1260,7 +1257,7 @@ const TOOLS = [
     name: "market_movers",
     scope: "hive:read", credits: 10, title: "Chart movers",
     description:
-      "Who climbed, who fell, who entered and who left one top chart, against the same chart N days ago. `measured` tells you the comparison day is in hand, so every delta you read sits between two measured days; apps that left carry their last rank rather than a delta, since today they sit off the chart.",
+      "Who climbed, who fell, who entered and who left one top chart, against the same chart N days ago. `day` and `compareDay` name the two days every delta sits between, and `measured` is true when both are in the answer; apps that left carry their last rank rather than a delta, since today they sit off the chart.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1277,7 +1274,7 @@ const TOOLS = [
     name: "market_new_apps",
     scope: "hive:read", credits: 10, title: "New apps on charts",
     description:
-      "Apps seen on a top chart for the first time, newest first, with the publisher behind each one. `daysCovered` says how many of the requested days the index holds, so every first-seen date you read is a day we indexed.",
+      "Apps seen on a top chart for the first time, newest first, with the publisher behind each one. `daysCovered` is the number of requested days the answer covers.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1292,7 +1289,7 @@ const TOOLS = [
     name: "market_publisher",
     scope: "hive:read", credits: 10, title: "Publisher's apps",
     description:
-      "Every app of one publisher that we have seen on a chart, with the day each was first seen. Apps the publisher never charted are not here — we list what we measured, not what exists.",
+      "One publisher's apps on the top charts, with the day each was first seen there. An app the publisher never charted is not in the list.",
     inputSchema: {
       type: "object",
       properties: { publisherId: { type: "string", description: "publisher id, e.g. from market_new_apps" } },
@@ -1350,7 +1347,7 @@ const TOOLS = [
     name: "hive_app_reviews",
     scope: "hive:read", credits: 10, openWorld: true, title: "Any app's reviews",
     description:
-      "Any app's recent reviews in one storefront, newest first: stars, title, text, version and date, plus the star distribution of the rows returned. Reviewer names are left out. An app Hive does not hold yet is added on the first call.",
+      "Any app's recent reviews in one storefront, newest first: stars, title, text, version and date, plus the star distribution of the rows returned. Reviewer names are left out.",
     inputSchema: {
       type: "object",
       properties: {

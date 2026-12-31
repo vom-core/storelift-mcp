@@ -30,7 +30,7 @@ Apple Ads budgets) is previewed first and applied only after you confirm it.
 | Apps | 1 | 5 | Unlimited |
 | Tracked keywords (keyword × storefront) | 10 in each of 2 storefronts (20) | 1,000 | 10,000 |
 | Storefronts per app | 2 | All 175 | All 175 |
-| History (ranks, charts, app timeline, reviews) | 14 days | 9 months | Up to 18 months |
+| History (ranks, charts, app timeline, reviews) | 14 days | Up to 9 months | Up to 18 months |
 | Seats | 1 | 1 | 10 |
 | Remote MCP server (`https://storelift.net/mcp`) | Not included | Included | Included |
 | Public API and local MCP server (`npx storelift-mcp`) | Not included | Included | Included |
@@ -136,7 +136,7 @@ storelift-mcp 1.5.0 and the remote endpoint carry the same 85 tools.
 | `get_history` | rank history, `[day, rank]` points |
 | `get_store_page` | your own listing signals (languages, star breakdown, in-app events, promotional text, featured in-app purchases) + the Google Play page, with a dated change timeline |
 | `get_reviews` | recent App Store and Google Play reviews, and how many are new since last measurement |
-| `search_reviews` | search reviews by text, star rating, version and date range, up to 1,000 rows from the full archive |
+| `search_reviews` | search reviews by text, star rating, version and date range, up to 1,000 rows |
 | `get_review_stats` | rating distribution, day-by-day curve and per-version breakdown |
 | `summarize_reviews` | Review AI: summary and themes of the recent reviews, each theme with quoted reviews (stored summary reused the same day) |
 | `draft_review_reply` | a reply draft for one review, from the stored review text plus your note |
@@ -189,7 +189,7 @@ draw on the same credit balance as the Storelift API — one meter for both.
 | `market_charts` | one top chart as we last measured it, with the day it was read |
 | `market_movers` | who climbed, fell, entered or left a chart against N days ago; every delta sits between two measured days and the answer names both |
 | `market_new_apps` | apps seen on a chart for the first time, newest first, with their publisher |
-| `market_publisher` | every app of one publisher we have seen on a chart, with the day each was first seen |
+| `market_publisher` | one publisher's apps on the top charts, with the day each was first seen there |
 | `hive_app_details` | any app's store record in one storefront: name, rating, version, price, badge, in-app purchase count, plus supported languages, star breakdown, upcoming in-app events, promotional text and featured in-app purchases, with the day of the record |
 | `hive_search_apps` | any app's id from a name, developer, store link or package name |
 | `hive_similar_apps` | the store's similar-apps shelf for any app, with categories and names |
@@ -256,11 +256,11 @@ Six ready-made questions, served through `prompts/list`:
 <!-- examples:start (generated, do not edit: node tools/growth/integration-examples.mjs --write) -->
 ## Examples
 
-Generated from the sandbox data set of 2026-09-28: a test key (`sl_test_…`) and `/v1/sandbox` answer with it on every plan, at 0 credits. The results below are what the server returns for these calls, cut to their first rows. Both examples only read.
+Generated from the sandbox data set: a test key (`sl_test_…`) and `/v1/sandbox` answer with it on every plan, at 0 credits. The results below are what the server returns for these calls, cut to their first rows. Both examples only read.
 
 ### Ask who ranks above you
 
-Tools: `list_apps` → `get_rivals` · scope `apps:read` · 2 credits with a live credential · tools in storelift-mcp 1.5.0 and later (current package: storelift-mcp 1.8.0); the test key and the note that closes a result need version 1.8.0 of the server.
+Tools: `list_apps` → `get_rivals` · scope `apps:read` · 2 credits with a live credential · tools in storelift-mcp 1.5.0 and later (current package: storelift-mcp 1.8.1); the test key and the note that closes a result need version 1.8.1 of the server.
 
 The call the client sends:
 
@@ -301,7 +301,7 @@ The first part of the result (`content[0].text`); `rivals` shows 2 of 3 rows:
 
 ### See what a credential can read
 
-Tool: `whoami` · no scope · 0 credits · tools in storelift-mcp 1.5.0 and later (current package: storelift-mcp 1.8.0); the test key and the note that closes a result need version 1.8.0 of the server. Over HTTP the same answer is `GET /v1/account`.
+Tool: `whoami` · no scope · 0 credits · tools in storelift-mcp 1.5.0 and later (current package: storelift-mcp 1.8.1); the test key and the note that closes a result need version 1.8.1 of the server. Over HTTP the same answer is `GET /v1/account`.
 
 ```json
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"whoami","arguments":{}}}
